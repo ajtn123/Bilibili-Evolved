@@ -1,13 +1,10 @@
 <template>
   <section class="dashboard-home-ai" aria-label="AI 助手">
-    <p v-if="!providers.length" class="dashboard-home-ai-empty">
+    <VEmpty v-if="!providers.length">
       请先在 Bilibili Evolved 的「AI 模型配置」中添加一个支持对话的模型。
-    </p>
+    </VEmpty>
     <template v-else>
       <div ref="messageLog" class="dashboard-home-ai-log" role="log" aria-label="对话记录">
-        <p v-if="!turns.length" class="dashboard-home-ai-empty">
-          发送消息开始对话。助手可以在你批准后使用 B 站接口。
-        </p>
         <div v-for="(turn, index) in turns" :key="index" class="dashboard-home-ai-turn">
           <div class="dashboard-home-ai-message is-user">
             <strong>我</strong>
@@ -52,13 +49,9 @@
               tabindex="0"
             >
               <ul role="list">
-                <li
-                  v-for="(card, cardIndex) in turn.cards"
-                  :key="cardIndex"
-                  class="dashboard-home-card-grid-item"
-                >
+                <CardGridItem v-for="(card, cardIndex) in turn.cards" :key="cardIndex">
                   <ContentCard :data="card" />
-                </li>
+                </CardGridItem>
               </ul>
             </div>
           </div>
@@ -73,73 +66,56 @@
           </p>
           <p>请求会使用你的 B 站登录状态。批准后，响应内容（可能包含账号资料）会发送给所选模型。</p>
           <div class="dashboard-home-ai-actions">
-            <button type="button" class="dashboard-home-action" @click="reviewRequest(true)">
-              批准请求
-            </button>
-            <button type="button" class="dashboard-home-action" @click="reviewRequest(false)">
-              拒绝请求
-            </button>
+            <VButton @click="reviewRequest(true)">批准请求</VButton>
+            <VButton @click="reviewRequest(false)">拒绝请求</VButton>
           </div>
         </div>
         <p v-if="approvalMode !== 'manual' && !pendingRequest" class="dashboard-home-ai-feedback">
           自动批准的请求会使用你的 B 站登录状态，响应内容（可能包含账号资料）会发送给所选模型。
         </p>
         <p v-if="agentError" class="dashboard-home-ai-feedback" role="alert">{{ agentError }}</p>
-        <form class="dashboard-home-ai-form" @submit.prevent="send">
-          <label class="dashboard-home-visually-hidden" for="dashboard-home-ai-message">消息</label>
-          <textarea
-            id="dashboard-home-ai-message"
-            ref="messageInput"
-            v-model="draft"
-            :readonly="Boolean(agentStatus)"
-            placeholder="输入消息"
-            rows="3"
-            @keydown.enter="sendOnEnter"
-          />
-          <div class="dashboard-home-ai-actions">
-            <label for="dashboard-home-ai-provider">模型</label>
-            <select
-              id="dashboard-home-ai-provider"
-              v-model="providerId"
-              :disabled="Boolean(agentStatus)"
-            >
-              <option v-for="provider in providers" :key="provider.id" :value="provider.id">
-                {{ provider.displayName }}
-              </option>
-            </select>
-            <label for="dashboard-home-ai-approval">请求审批</label>
-            <select id="dashboard-home-ai-approval" v-model="approvalMode">
-              <option value="manual">手动批准</option>
-              <option value="get">自动批准 GET</option>
-              <option value="all">自动批准全部</option>
-            </select>
-            <button
-              type="button"
-              class="dashboard-home-action"
-              :disabled="!turns.length || Boolean(agentStatus)"
-              @click="clearConversation"
-            >
-              清空对话
-            </button>
-            <button
-              v-if="agentStatus"
-              type="button"
-              class="dashboard-home-action dashboard-home-ai-submit"
-              @click="cancel"
-            >
-              取消本轮
-            </button>
-            <button
-              v-else
-              type="submit"
-              class="dashboard-home-action dashboard-home-ai-submit"
-              :disabled="!canSend"
-            >
-              <VIcon icon="mdi-send-outline" :size="16" aria-hidden="true" />
-              发送
-            </button>
-          </div>
-        </form>
+        <TextArea
+          ref="messageInput"
+          v-model="draft"
+          :readonly="Boolean(agentStatus)"
+          aria-label="消息"
+          placeholder="输入消息"
+          @keydown.enter="sendOnEnter"
+        />
+        <div class="dashboard-home-ai-actions">
+          <label for="dashboard-home-ai-provider">模型</label>
+          <select
+            id="dashboard-home-ai-provider"
+            v-model="providerId"
+            :disabled="Boolean(agentStatus)"
+          >
+            <option v-for="provider in providers" :key="provider.id" :value="provider.id">
+              {{ provider.displayName }}
+            </option>
+          </select>
+          <label for="dashboard-home-ai-approval">请求审批</label>
+          <select id="dashboard-home-ai-approval" v-model="approvalMode">
+            <option value="manual">手动批准</option>
+            <option value="get">自动批准 GET</option>
+            <option value="all">自动批准全部</option>
+          </select>
+          <VButton :disabled="!turns.length || Boolean(agentStatus)" @click="clearConversation">
+            清空对话
+          </VButton>
+          <VButton v-if="agentStatus" class="dashboard-home-ai-submit" @click="cancel">
+            取消本轮
+          </VButton>
+          <VButton
+            v-else
+            type="primary"
+            class="dashboard-home-ai-submit"
+            :disabled="!canSend"
+            @click="send"
+          >
+            <VIcon icon="mdi-send-outline" :size="16" aria-hidden="true" />
+            发送
+          </VButton>
+        </div>
       </div>
     </template>
   </section>
@@ -148,7 +124,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { getAIProviders } from '@/core/ai'
-import { VIcon } from '@/ui'
+import { TextArea, VButton, VEmpty, VIcon } from '@/ui'
+import CardGridItem from '../../../components/style/home-redesign/dashboard/shared/cards/CardGridItem.vue'
 import ContentCard from '../../../components/style/home-redesign/dashboard/shared/cards/ContentCard.vue'
 import type { ToolResult } from './bilibili-tools'
 import {
@@ -174,7 +151,7 @@ const canSend = computed(() =>
 )
 const messageLog = ref<HTMLElement>()
 const composer = ref<HTMLElement>()
-const messageInput = ref<HTMLTextAreaElement>()
+const messageInput = ref<{ focus(): void }>()
 const requestLabels = {
   running: '正在请求',
   rejected: '已拒绝请求',
